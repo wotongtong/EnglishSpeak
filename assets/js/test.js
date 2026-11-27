@@ -220,16 +220,14 @@ const Test = (function () {
         <span class="tag">${isDictation ? 'DICTATION' : 'LISTENING'}</span>
       </div>`;
 
-    const noTTS = !('speechSynthesis' in window);
     const audioBar = `
       <div class="audio-bar">
         <button class="play-btn" id="playBtn" aria-label="${T('common.replay')}">${CORE.icon('play', 22)}</button>
         <div class="audio-bars" id="audioBars">${'<i></i>'.repeat(24)}</div>
-        <span class="audio-bar__hint" id="audioHint">${noTTS ? T('test.noTTS') : T('common.audioHint')}</span>
+        <span class="audio-bar__hint" id="audioHint">${T('common.audioHint')}</span>
         <button class="btn btn--quiet btn--sm audio-bar__replay" id="replayBtn">${T('common.replay')}</button>
       </div>
-      ${noTTS ? '' : ''}
-      <div class="btn-row" style="margin-bottom:22px">
+      <div class="btn-row" id="transcriptRow" style="margin-bottom:22px;display:none">
         <button class="btn btn--quiet btn--sm" id="transcriptBtn">${T('common.showTranscript')}</button>
       </div>
       <div id="transcriptBox"></div>`;
@@ -418,24 +416,32 @@ const Test = (function () {
     if (replayBtn) replayBtn.addEventListener('click', play);
   }
 
-  /* 原文揭示 */
+  /* 原文揭示（作答前隐藏按钮，避免直接看稿） */
   function transcriptText(item) {
     return item.transcript || item.listenScript || item.script || item.fullText || '';
   }
-  function wireTranscript(panel, item, autoRevealOnAnswer) {
+  function wireTranscript(panel, item) {
+    const row = panel.querySelector('#transcriptRow');
     const btn = panel.querySelector('#transcriptBtn');
     const box = panel.querySelector('#transcriptBox');
-    if (!btn) return;
-    btn.addEventListener('click', () => {
-      const open = box.dataset.open === '1';
-      if (open) { box.innerHTML = ''; box.dataset.open = '0'; btn.textContent = T('common.showTranscript'); }
-      else {
+    if (!btn || !box) return;
+
+    const setOpen = (open) => {
+      if (open) {
+        if (row) row.style.display = '';
         box.innerHTML = `<div class="transcript" style="margin-bottom:20px"><b>${T('test.listenTranscript')}</b>${CORE.escapeHTML(transcriptText(item))}</div>`;
-        box.dataset.open = '1'; btn.textContent = T('common.hideTranscript');
+        box.dataset.open = '1';
+        btn.textContent = T('common.hideTranscript');
+      } else {
+        box.innerHTML = '';
+        box.dataset.open = '0';
+        btn.textContent = T('common.showTranscript');
       }
-    });
-    panel._revealTranscript = () => { if (box.dataset.open !== '1') btn.click(); };
-    void autoRevealOnAnswer;
+    };
+
+    btn.addEventListener('click', () => setOpen(box.dataset.open !== '1'));
+    if (row) row.style.display = 'none';
+    panel._revealTranscript = () => setOpen(true);
   }
   function revealTranscript(panel) {
     if (panel && panel._revealTranscript) panel._revealTranscript();
@@ -451,7 +457,7 @@ const Test = (function () {
       <div class="audio-bar">
         <button class="play-btn" id="playBtn" aria-label="${T('common.replay')}">${CORE.icon('ear', 22)}</button>
         <div class="audio-bars" id="audioBars">${'<i></i>'.repeat(24)}</div>
-        <span class="audio-bar__hint" id="audioHint">${'speechSynthesis' in window ? T('common.audioHint') : T('test.noTTS')}</span>
+        <span class="audio-bar__hint" id="audioHint">${T('common.audioHint')}</span>
         <button class="btn btn--quiet btn--sm audio-bar__replay" id="replayBtn">${T('common.replay')}</button>
       </div>
       <div class="btn-row" style="margin-bottom:18px">
@@ -641,6 +647,12 @@ const Test = (function () {
       result = SCORING.evaluateSpeaking(item, { transcript, soe, durationSec: out.durationSec });
       result.mock = Boolean(soe && soe.Mock);
       result.soeError = soeErr;
+    }
+
+    // 复述题：作答后才展示原文，供自检（作答前不可见，避免看稿）
+    if (item.type === 'retell') {
+      const panel = resultBox.closest ? resultBox.closest('.q-panel') : null;
+      revealTranscript(panel);
     }
 
     record(state.idx, { result, transcript, durationSec: out.durationSec, skipped: false });

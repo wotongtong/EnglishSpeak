@@ -51,64 +51,9 @@ const CORE = (function () {
   }
   function clearSession() { localStorage.removeItem(SESSION_KEY); }
 
-  /* —— 浏览器语音合成（听力题朗读）—— */
-  let preferredVoice = null;
-  function pickVoice() {
-    if (!('speechSynthesis' in window)) return null;
-    if (preferredVoice) return preferredVoice;
-    const voices = window.speechSynthesis.getVoices();
-    preferredVoice =
-      voices.find((v) => /en-(US|GB)/i.test(v.lang) && /female|Samantha|Zira|Google|Natural/i.test(v.name)) ||
-      voices.find((v) => /^en/i.test(v.lang)) ||
-      null;
-    return preferredVoice;
-  }
-
+  /* —— 停止浏览器朗读（历史兼容：听力音频已改由腾讯云 TTS 生成）—— */
   function stopSpeak() {
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-  }
-
-  /**
-   * 朗读文本
-   * @param {string} text
-   * @param {object} opt { rate, repeat, onStart, onEnd, onBoundary }
-   */
-  function speak(text, opt) {
-    opt = opt || {};
-    if (!('speechSynthesis' in window)) {
-      if (opt.onEnd) opt.onEnd();
-      return null;
-    }
-    stopSpeak();
-    const repeat = opt.repeat || 1;
-    const rate = opt.rate || 0.92;
-    let count = 0;
-
-    function utter() {
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'en-US';
-      u.rate = rate;
-      u.pitch = 1;
-      const v = pickVoice();
-      if (v) u.voice = v;
-      u.onstart = () => { if (opt.onStart) opt.onStart(); };
-      u.onboundary = (e) => { if (opt.onBoundary) opt.onBoundary(e); };
-      u.onend = () => {
-        count += 1;
-        if (count < repeat) {
-          setTimeout(utter, 650);
-        } else if (opt.onEnd) {
-          opt.onEnd();
-        }
-      };
-      window.speechSynthesis.speak(u);
-    }
-    // 部分浏览器首次 getVoices 为空，延迟触发
-    if (window.speechSynthesis.getVoices().length === 0) {
-      window.speechSynthesis.onvoiceschanged = () => { pickVoice(); };
-    }
-    utter();
-    return true;
   }
 
   /* —— 通用 DOM —— */
@@ -145,7 +90,7 @@ const CORE = (function () {
     return `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
   }
 
-  return { API_BASE, loadJSON, loadBank, saveSession, loadSession, clearSession, speak, stopSpeak, el, escapeHTML, clamp, round1, icon };
+  return { API_BASE, loadJSON, loadBank, saveSession, loadSession, clearSession, stopSpeak, el, escapeHTML, clamp, round1, icon };
 })();
 
 window.CORE = CORE;
